@@ -1,268 +1,221 @@
-// AI Pathfinding Visualizer - plain JS (index.html + styles.css + this file)
-// Added: keyboard controls, Bidirectional A* algorithm, separate files structure
+'use strict';
+const $ = id => document.getElementById(id);
+const algorithms = {
+  bfs: ['BFS', 'Explores one layer at a time. Finds the fewest moves, even when that route crosses expensive terrain.'],
+  dfs: ['DFS', 'Follows one branch deeply before backtracking. It can find a route quickly but may take long detours.'],
+  dijkstra: ['Dijkstra', 'Expands the cheapest known route first. Finds the lowest total cost without estimating the distance left.'],
+  astar: ['A*', 'Adds Manhattan distance to the cost so far. This steers the search toward the finish while preserving the cheapest route.'],
+  biastar: ['Bidirectional A*', 'Searches from both markers using balanced distance estimates. Stops once no cheaper connection is possible.']
+};
+for(const id of ['algorithm', 'second']){
+  for(const [value, [label]] of Object.entries(algorithms)) $(id).add(new Option(label, value));
+  $(id).onchange = resetView;
+}
+$('algorithm').value = 'astar';
+$('second').value = 'dijkstra';
 
-// --- Utilities & Data structures ---
-class PriorityQueue {
-  constructor(){ this.heap = [] }
-  push(item, priority){ this.heap.push({item,priority}); this._bubbleUp(this.heap.length-1) }
-  pop(){ if(!this.heap.length) return null; const top=this.heap[0].item; const last=this.heap.pop(); if(this.heap.length){ this.heap[0]=last; this._sinkDown(0) } return top }
-  minPriority(){ return this.heap[0]?.priority ?? Infinity }
-  isEmpty(){ return this.heap.length===0 }
-  _bubbleUp(n){ const el=this.heap[n]; while(n>0){ const parentN=Math.floor((n+1)/2)-1; const parent=this.heap[parentN]; if(el.priority>=parent.priority) break; this.heap[parentN]=el; this.heap[n]=parent; n=parentN } }
-  _sinkDown(n){ const length=this.heap.length; const el=this.heap[n]; while(true){ const leftN=2*(n+1)-1; const rightN=leftN+1; let swap=null; if(leftN<length){ if(this.heap[leftN].priority<el.priority) swap=leftN } if(rightN<length){ if((swap===null && this.heap[rightN].priority<el.priority) || (swap!==null && this.heap[rightN].priority<this.heap[leftN].priority)) swap=rightN } if(swap===null) break; this.heap[n]=this.heap[swap]; this.heap[swap]=el; n=swap } }
+let map = generateMap(20, 30, 'valley');
+let comparing = false, brush = 0, drag = null;
+let boards = [], state = 'ready', timer;
+const brushes = [[0,'Wall'],[2,'Grass'],[4,'Sand'],[8,'Water'],[1,'Erase']];
+for(const [weight, name] of brushes){
+  const button = document.createElement('button');
+  button.innerHTML = '<i class="t'+weight+'"></i>'+name+'<span class="push">'+(weight || '×')+'</span>';
+  button.setAttribute('aria-pressed', weight === brush);
+  button.onclick = () => {
+    brush = weight;
+    for(const item of $('brushes').children) item.setAttribute('aria-pressed', item === button);
+  };
+  $('brushes').append(button);
 }
 
-// Node types
-const NODE_EMPTY='empty', NODE_START='start', NODE_END='end', NODE_WALL='wall', NODE_VISITED='visited', NODE_FRONTIER='frontier', NODE_PATH='path';
+function paintCell(board, i, mark = ''){
+  const marker = i === map.start ? 'start' : i === map.end ? 'end' : mark;
+  const cell = board.cells[i];
+  cell.className = 'cell t'+map.terrain[i]+' '+marker;
+  cell.dataset.cost = map.terrain[i];
+}
 
-// State
-let rows = 20, cols = 30;
-let grid = [];
-let startPos = {r: Math.floor(rows/2), c: Math.floor(cols/6)};
-let endPos = {r: Math.floor(rows/2), c: Math.floor((cols/6)*5)};
-let mouseDown=false, placing='wall';
-let running=false;
-let visitedCount=0,pathLen=0;
+function makeBoard(algo){
+  const [name, explanation] = algorithms[algo];
+  const root = document.createElement('div');
+  root.innerHTML = '<strong>'+name+'</strong><div class="metrics">'+
+    ['Visited','Moves','Cost','Time (ms)'].map(label => '<div>'+label+'<b>—</b></div>').join('')+
+    '</div><div class="scroll"><div class="grid"></div></div><progress aria-label="'+name+' expansions"></progress>';
+  const grid = root.querySelector('.grid');
+  const bar = root.querySelector('progress');
+  bar.max = map.terrain.length;
+  bar.value = 0;
+  const board = {algo, grid, bar, cells: [], metrics: root.querySelectorAll('b'), cursor: 0};
+  grid.style.gridTemplateColumns = 'repeat('+map.cols+',1fr)';
+  grid.style.setProperty('--max',map.cols*25+'px');
+  grid.style.setProperty('--min',map.cols*12+'px');
+  map.terrain.forEach((_,i) => {
+    const cell = document.createElement('div');
+    cell.dataset.index = i;
+    grid.append(cell);
+    board.cells.push(cell);
+    paintCell(board, i);
+  });
+  bindEditor(grid);
+  $('boards').append(root);
+  const guide = document.createElement('article');
+  guide.className = 'panel';
+  guide.innerHTML = '<h3>'+name+'</h3><p>'+explanation+'</p>';
+  $('guides').append(guide);
+  return board;
+}
 
-// DOM refs
-const gridContainer = document.getElementById('gridContainer');
-const algSelect = document.getElementById('algorithm');
-const runBtn = document.getElementById('runBtn');
-const resetBtn = document.getElementById('resetBtn');
-const clearBtn = document.getElementById('clearBtn');
-const mazeBtn = document.getElementById('mazeBtn');
-const speedInput = document.getElementById('speed');
-const speedVal = document.getElementById('speedVal');
-const visitedEl = document.getElementById('visited');
-const pathEl = document.getElementById('pathLen');
-const rowsInput = document.getElementById('rows');
-const colsInput = document.getElementById('cols');
-const applySize = document.getElementById('applySize');
+function setState(next, message){
+  clearTimeout(timer);
+  state = next;
+  $('status').textContent = message;
+  $('run').textContent = next === 'playing' ? 'Ⅱ Pause' : next === 'paused' ? '▶ Resume' : '▶ Run';
+  $('stop').disabled = !['playing','paused'].includes(next);
+}
 
-speedInput.addEventListener('input', ()=>{ speedVal.textContent = speedInput.value + ' ms' });
+function resetView(){
+  drag = null;
+  setState('ready','Ready');
+  $('boards').replaceChildren();
+  $('guides').replaceChildren();
+  $('title').textContent = map.rows+' × '+map.cols+' grid';
+  $('rows').value = map.rows;
+  $('cols').value = map.cols;
+  $('second').hidden = !comparing;
+  $('single').setAttribute('aria-pressed', !comparing);
+  $('compare').setAttribute('aria-pressed', comparing);
+  boards = [makeBoard($('algorithm').value)];
+  if(comparing) boards.push(makeBoard($('second').value));
+}
 
-function makeGrid(r, c){
-  grid = [];
-  for(let i=0;i<r;i++){
-    const row=[];
-    for(let j=0;j<c;j++){
-      let type = NODE_EMPTY;
-      if(i===startPos.r && j===startPos.c) type=NODE_START;
-      else if(i===endPos.r && j===endPos.c) type=NODE_END;
-      row.push({r:i,c:j,type,weight:1,parent:null});
+function advance(board){
+  const {steps, path} = board.trace;
+  const at = board.cursor++;
+  if(at < steps.length){
+    const [node, frontier] = steps[at];
+    paintCell(board, node, 'visited');
+    for(const i of frontier){
+      if(!board.cells[i].classList.contains('visited')) paintCell(board, i, 'frontier');
     }
-    grid.push(row);
+    board.metrics[0].textContent = at + 1;
+    board.bar.value = at + 1;
+  } else if(at < steps.length + path.length){
+    const i = path[at - steps.length];
+    paintCell(board, i, 'path');
+    board.runningCost += map.terrain[i];
+    board.metrics[1].textContent = at - steps.length + 1;
+    board.metrics[2].textContent = board.runningCost;
   }
-  renderGrid();
-  visitedCount=0; pathLen=0; updateMeta();
+  return board.cursor >= steps.length + path.length;
 }
 
-function renderGrid(){
-  if(grid[0][0].cell){
-    for(const row of grid){
-      for(const node of row){
-        if(node.rendered !== node.type){
-          applyCellClass(node.cell, node.type);
-          node.rendered = node.type;
-        }
+function tick(){
+  const done = boards.map(advance).every(Boolean);
+  if(done) setState('done', boards[0].trace.path.length ? 'Path found' : 'No path');
+  else if(state === 'playing') timer = setTimeout(tick, 1000 / Number($('speed').value));
+}
+
+function play(step = false){
+  if(state === 'playing' && !step) return setState('paused','Paused');
+  if(state !== 'paused' && state !== 'playing'){
+    resetView();
+    for(const board of boards){
+      board.trace = search(map, board.algo);
+      board.runningCost = 0;
+      board.metrics[3].textContent = board.trace.ms.toFixed(2);
+    }
+  }
+  setState(step ? 'paused' : 'playing', step ? 'Paused' : 'Searching');
+  tick();
+}
+$('run').onclick = () => play();
+$('step').onclick = () => play(true);
+$('stop').onclick = () => setState('stopped','Stopped');
+$('clear').onclick = resetView;
+$('single').onclick = () => { comparing = false; resetView(); };
+$('compare').onclick = () => {
+  comparing = true;
+  if($('second').value === $('algorithm').value) $('second').value = $('algorithm').value === 'astar' ? 'bfs' : 'astar';
+  resetView();
+};
+$('speed').oninput = () => $('rate').textContent = $('speed').value+'/s';
+
+function edit(i){
+  if(i === map.start || i === map.end) return;
+  if(drag.marker){
+    const old = map[drag.marker];
+    map[drag.marker] = i;
+    for(const board of boards) paintCell(board,old);
+    map.terrain[i] = 1;
+  } else map.terrain[i] = drag.weight;
+  for(const board of boards) paintCell(board,i);
+}
+
+function bindEditor(grid){
+  grid.onpointerdown = event => {
+    if(event.button !== 0 || drag || ['playing','paused'].includes(state)) return;
+    const i = Number(event.target.dataset.index);
+    if(!Number.isInteger(i)) return;
+    if(state !== 'ready'){
+      for(const board of boards){
+        board.cells.forEach((_, j) => paintCell(board,j));
+        board.metrics.forEach(item => item.textContent = '—');
+        board.bar.value = 0;
       }
+      setState('ready','Ready');
     }
-    return;
-  }
-  gridContainer.innerHTML = '';
-  const gridEl = document.createElement('div');
-  gridEl.className = 'grid';
-  gridEl.style.gridTemplateColumns = `repeat(${cols}, 20px)`;
-  gridEl.style.gap = '2px';
-
-  for(const row of grid){
-    for(const node of row){
-      const cell = document.createElement('div');
-      cell.className = 'cell';
-      cell.dataset.r = node.r; cell.dataset.c = node.c;
-      node.cell = cell;
-      node.rendered = node.type;
-      applyCellClass(cell,node.type);
-
-      cell.addEventListener('mousedown',(e)=>{ e.preventDefault(); onMouseDown(node.r,node.c,e.button); });
-      cell.addEventListener('mouseenter',()=>{ onMouseEnter(node.r,node.c); });
-      cell.addEventListener('mouseup',()=>{ onMouseUp(); });
-      cell.addEventListener('dblclick',()=>{ toggleWall(node.r,node.c); });
-
-      gridEl.appendChild(cell);
-    }
-  }
-  gridContainer.appendChild(gridEl);
-  document.addEventListener('mouseup', onMouseUp);
+    grid.setPointerCapture(event.pointerId);
+    drag = {id:event.pointerId, marker:i === map.start ? 'start' : i === map.end ? 'end' : null,
+      weight:map.terrain[i] === brush ? 1 : brush, last:i};
+    edit(i);
+  };
+  grid.onpointermove = event => {
+    if(drag?.id !== event.pointerId) return;
+    const cell = document.elementFromPoint(event.clientX,event.clientY);
+    if(!grid.contains(cell) || !cell.dataset.index) return;
+    const i = Number(cell.dataset.index);
+    const r = Math.floor(drag.last/map.cols), c = drag.last % map.cols;
+    const dr = Math.floor(i/map.cols)-r, dc = i % map.cols-c;
+    const n = Math.max(Math.abs(dr),Math.abs(dc));
+    if(drag.marker) edit(i);
+    else for(let j=1; j<=n; j++) edit(Math.round(r+dr*j/n)*map.cols + Math.round(c+dc*j/n));
+    drag.last = i;
+  };
+  grid.onlostpointercapture = () => { drag = null; };
 }
 
-function applyCellClass(el,type){ el.className='cell'; if(type===NODE_START) el.classList.add('start'); else if(type===NODE_END) el.classList.add('end'); else if(type===NODE_WALL) el.classList.add('wall'); else if(type===NODE_VISITED) el.classList.add('visited'); else if(type===NODE_FRONTIER) el.classList.add('frontier'); else if(type===NODE_PATH) el.classList.add('path'); }
-
-function toggleWall(r,c){ if(running) return; if(r===startPos.r && c===startPos.c) return; if(r===endPos.r && c===endPos.c) return; const node = grid[r][c]; node.type = node.type===NODE_WALL?NODE_EMPTY:NODE_WALL; renderGrid(); }
-
-function onMouseDown(r,c,button){ if(running || button!==0) return; if(visitedCount) clearPaths(); mouseDown=true; const node = grid[r][c]; if(button===0){ if(node.type===NODE_START) placing=NODE_START; else if(node.type===NODE_END) placing=NODE_END; else placing=NODE_WALL; if(placing===NODE_WALL){ if(node.type!==NODE_START && node.type!==NODE_END) node.type = node.type===NODE_WALL?NODE_EMPTY:NODE_WALL; } } renderGrid(); }
-function onMouseEnter(r,c){ if(!mouseDown || running) return; const node = grid[r][c]; if(placing===NODE_WALL){ if(node.type!==NODE_START && node.type!==NODE_END) node.type = NODE_WALL; } else if(placing===NODE_START && node.type!==NODE_END){ const old = grid[startPos.r][startPos.c]; old.type = NODE_EMPTY; node.type = NODE_START; startPos={r,c}; } else if(placing===NODE_END && node.type!==NODE_START){ const old = grid[endPos.r][endPos.c]; old.type = NODE_EMPTY; node.type = NODE_END; endPos={r,c}; } renderGrid(); }
-function onMouseUp(){ mouseDown=false; placing='wall'; }
-
-function getNeighbors(node){
-  const neighbors=[];
-  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
-  for(const [dr,dc] of dirs){ const nr=node.r+dr, nc=node.c+dc; if(nr>=0&&nr<rows&&nc>=0&&nc<cols) neighbors.push(grid[nr][nc]); }
-  return neighbors;
+function generate(pattern){
+  for(const input of [$('rows'),$('cols')]){
+    input.required = true;
+    if(!input.reportValidity()) return;
+  }
+  map = generateMap(Number($('rows').value),Number($('cols').value),pattern);
+  resetView();
 }
-function manhattan(a,b){ return Math.abs(a.r-b.r)+Math.abs(a.c-b.c); }
-function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+$('generate').onclick = () => generate($('pattern').value);
+$('reset').onclick = () => {
+  $('pattern').value = 'empty';
+  map = blankMap(map.rows,map.cols);
+  resetView();
+};
 
-// Opposite potentials cancel, so the two queue minima bound the cost
-// of any better route. Each step expands one side and yields for animation.
-function* bidirectionalSearch(start, end){
-  const potential = node => (manhattan(node, end) - manhattan(node, start)) / 2;
-  function side(root, sign){
-    const queue = new PriorityQueue();
-    queue.push(root, sign * potential(root));
-    return {queue, sign, distance: new Map([[root, 0]]), parent: new Map(), closed: new Set()};
+document.addEventListener('keydown', e => {
+  if(e.target.matches('input,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if(/^[1-5]$/.test(key)){
+    $('algorithm').selectedIndex = Number(key)-1;
+    resetView();
+  } else if(key === 'r') play();
+  else if(key === 'n') play(true);
+  else if(key === 'escape') $('stop').click();
+  else if(key === 'c') resetView();
+  else if(key === 'm'){ $('pattern').value = 'random'; generate('random'); }
+  else if(key === '+' || key === '-'){
+    $('speed').value = Number($('speed').value) + (key === '+' ? 5 : -5);
+    $('speed').oninput();
   }
-
-  const forward = side(start, 1);
-  const backward = side(end, -1);
-  let active = forward, other = backward;
-  let best = Infinity, meeting = null;
-  while(active.queue.minPriority() + other.queue.minPriority() < best){
-    const node = active.queue.pop();
-    if(active.closed.has(node)) continue;
-    active.closed.add(node);
-    const frontier = [];
-    for(const next of getNeighbors(node)){
-      if(next.type === NODE_WALL || active.closed.has(next)) continue;
-      // Reverse search pays the forward cost of entering the current cell.
-      const cost = active.distance.get(node) + (active === forward ? next.weight : node.weight);
-      if(cost >= (active.distance.get(next) ?? Infinity)) continue;
-      active.distance.set(next, cost);
-      active.parent.set(next, node);
-      active.queue.push(next, cost + active.sign * potential(next));
-      frontier.push(next);
-      const total = cost + (other.distance.get(next) ?? Infinity);
-      if(total < best){
-        best = total;
-        meeting = next;
-      }
-    }
-    yield {node, frontier};
-    [active, other] = [other, active];
-  }
-
-  if(!meeting) return;
-  // Link the two trees once, then use the same playback as every other search.
-  for(let node = meeting; node !== start; node = node.parent){
-    node.parent = forward.parent.get(node);
-  }
-  for(let node = meeting; node !== end; node = backward.parent.get(node)){
-    backward.parent.get(node).parent = node;
-  }
-}
-
-const statusEl = document.getElementById('status');
-
-async function visualize(algo){
-  if(running) return; onMouseUp(); clearPaths(); running=true; statusEl.textContent='Searching…'; visitedCount=0; updateMeta();
-  const start = grid[startPos.r][startPos.c];
-  const end = grid[endPos.r][endPos.c];
-  let found=false;
-
-  if(algo==='bfs'){
-    const q=[]; q.push(start); const seen=new Set([`${start.r},${start.c}`]);
-    while(q.length){ const node=q.shift(); if(node.type!==NODE_START && node.type!==NODE_END) node.type=NODE_VISITED; visitedCount++; updateMeta(); if(node.r===end.r && node.c===end.c){ found=true; break; } const neighbors=getNeighbors(node).filter(n=>n.type!==NODE_WALL && !seen.has(`${n.r},${n.c}`)); for(const nb of neighbors){ seen.add(`${nb.r},${nb.c}`); nb.parent=node; if(nb.type!==NODE_START && nb.type!==NODE_END) nb.type=NODE_FRONTIER; q.push(nb); } renderGrid(); await sleep(Number(speedInput.value)); }
-  } else if(algo==='dfs'){
-    const stack=[start]; const seen=new Set([`${start.r},${start.c}`]);
-    while(stack.length){ const node=stack.pop(); if(node.type!==NODE_START && node.type!==NODE_END) node.type=NODE_VISITED; visitedCount++; updateMeta(); if(node.r===end.r && node.c===end.c){ found=true; break; } const neighbors=getNeighbors(node).filter(n=>n.type!==NODE_WALL && !seen.has(`${n.r},${n.c}`)); for(const nb of neighbors){ seen.add(`${nb.r},${nb.c}`); nb.parent=node; if(nb.type!==NODE_START && nb.type!==NODE_END) nb.type=NODE_FRONTIER; stack.push(nb); } renderGrid(); await sleep(Number(speedInput.value)); }
-  } else if(algo==='dijkstra' || algo==='astar'){
-    const dist = Array(rows).fill(0).map(()=>Array(cols).fill(Infinity)); dist[start.r][start.c]=0; const pq = new PriorityQueue(); pq.push(start,0); const seen=new Set();
-    while(!pq.isEmpty()){
-      const node = pq.pop();
-      const key=`${node.r},${node.c}`;
-      if(seen.has(key)) continue;
-      seen.add(key);
-      if(node.type!==NODE_START && node.type!==NODE_END) node.type=NODE_VISITED;
-      visitedCount++; updateMeta();
-      if(node.r===end.r && node.c===end.c){ found=true; break; }
-      const neighbors=getNeighbors(node).filter(n=>n.type!==NODE_WALL);
-      for(const nb of neighbors){
-        const alt = dist[node.r][node.c] + nb.weight;
-        if(alt < dist[nb.r][nb.c]){
-          dist[nb.r][nb.c] = alt;
-          nb.parent = node;
-          const priority = algo==='dijkstra'?alt:alt+manhattan(nb,end);
-          pq.push(nb,priority);
-          if(nb.type!==NODE_START && nb.type!==NODE_END) nb.type=NODE_FRONTIER;
-        }
-      }
-      renderGrid();
-      await sleep(Number(speedInput.value));
-    }
-  } else if(algo==='biastar'){
-    for(const {node, frontier} of bidirectionalSearch(start, end)){
-      if(node !== start && node !== end) node.type = NODE_VISITED;
-      for(const next of frontier){
-        if(next.type === NODE_EMPTY) next.type = NODE_FRONTIER;
-      }
-      visitedCount++;
-      updateMeta();
-      renderGrid();
-      await sleep(Number(speedInput.value));
-    }
-    found = end.parent !== null;
-  }
-
-  // Count moves, excluding the starting cell.
-  if(found){
-    let curr = grid[end.r][end.c];
-    const path = [];
-    while(curr && !(curr.r===start.r && curr.c===start.c)){
-      path.push(curr);
-      curr = curr.parent;
-    }
-    pathLen = path.length;
-    updateMeta();
-    for(let i=path.length-1;i>=0;i--){
-      const node = path[i];
-      if(node.type!==NODE_START && node.type!==NODE_END) node.type = NODE_PATH;
-      renderGrid();
-      await sleep(Math.max(10, Number(speedInput.value)));
-    }
-  }
-
-  statusEl.textContent = found ? 'Path found' : 'No path';
-  running=false;
-}
-
-function clearPaths(){ for(const row of grid){ for(const node of row){ if([NODE_VISITED,NODE_FRONTIER,NODE_PATH].includes(node.type)) node.type = NODE_EMPTY; node.parent = null; } } renderGrid(); visitedCount=0; pathLen=0; updateMeta(); }
-function resetGrid(){ startPos = {r: Math.floor(rows/2), c: Math.floor(cols/6)}; endPos = {r: Math.floor(rows/2), c: Math.floor((cols/6)*5)}; makeGrid(rows,cols); }
-
-function updateMeta(){ if(!running) statusEl.textContent='Ready'; visitedEl.textContent = visitedCount; pathEl.textContent = pathLen; }
-
-function simpleRandomMaze(){ if(running) return; clearPaths(); for(const row of grid){ for(const node of row){ if(node.type===NODE_START || node.type===NODE_END) continue; node.type = Math.random() < 0.25 ? NODE_WALL : NODE_EMPTY; } } renderGrid(); }
-
-runBtn.addEventListener('click', ()=>{ visualize(algSelect.value); });
-resetBtn.addEventListener('click', ()=>{ if(running) return; resetGrid(); });
-clearBtn.addEventListener('click', ()=>{ if(running) return; clearPaths(); });
-mazeBtn.addEventListener('click', ()=>{ if(running) return; simpleRandomMaze(); });
-applySize.addEventListener('click', ()=>{ if(running) return; const r = Math.max(8,Math.min(40,Math.floor(Number(rowsInput.value)))); const c = Math.max(8,Math.min(60,Math.floor(Number(colsInput.value)))); rows=r; cols=c; startPos = {r: Math.floor(rows/2), c: Math.floor(cols/6)}; endPos = {r: Math.floor(rows/2), c: Math.floor((cols/6)*5)}; makeGrid(rows,cols); });
-
-// Keyboard controls
-document.addEventListener('keydown', (e)=>{
-  if(e.target.matches?.('input, select') || e.ctrlKey || e.metaKey || e.altKey) return;
-  if(running && !['+', '-'].includes(e.key)) return;
-  if(e.key === '1') algSelect.value = 'bfs';
-  else if(e.key === '2') algSelect.value = 'dfs';
-  else if(e.key === '3') algSelect.value = 'dijkstra';
-  else if(e.key === '4') algSelect.value = 'astar';
-  else if(e.key === '5') algSelect.value = 'biastar';
-  else if(e.key.toLowerCase() === 'r') { visualize(algSelect.value); }
-  else if(e.key.toLowerCase() === 'c') { clearPaths(); }
-  else if(e.key.toLowerCase() === 'm') { simpleRandomMaze(); }
-  else if(e.key === '+') { speedInput.value = Math.max(5, Number(speedInput.value)-5); speedVal.textContent = speedInput.value + ' ms'; }
-  else if(e.key === '-') { speedInput.value = Math.min(200, Number(speedInput.value)+5); speedVal.textContent = speedInput.value + ' ms'; }
 });
 
-// init
-makeGrid(rows,cols);
+resetView();
+

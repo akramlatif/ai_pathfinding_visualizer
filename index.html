@@ -1,67 +1,63 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AI Pathfinding Visualizer</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pathfinding Lab · AI Pathfinding Visualizer</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="container">
-    <h1>AI Pathfinding Visualizer</h1>
-    <p class="lead">Visualize BFS, DFS, Dijkstra, A*, and Bidirectional A*. Click/drag to paint walls. Drag start/end to move them.</p>
-
-    <div class="controls">
-      <div class="card">
-        <label for="algorithm">Algorithm</label>
-        <select id="algorithm">
-          <option value="astar">A*</option>
-          <option value="dijkstra">Dijkstra</option>
-          <option value="bfs">BFS</option>
-          <option value="dfs">DFS</option>
-          <option value="biastar">Bidirectional A*</option>
-        </select>
-        <button id="runBtn">Run</button>
-        <button id="resetBtn" class="secondary">Reset Grid</button>
-        <button id="clearBtn" class="secondary">Clear Paths</button>
-        <button id="mazeBtn" class="secondary">Random Maze</button>
-      </div>
-
-      <div class="card">
-        <label for="speed">Speed</label>
-        <input id="speed" type="range" min="5" max="200" value="20">
-        <span id="speedVal">20 ms</span>
-      </div>
-
-      <div class="card">
-        <label>Grid</label>
-        <input aria-label="Rows" id="rows" type="number" min="8" max="40" value="20" style="width:64px">
-        <input aria-label="Columns" id="cols" type="number" min="8" max="60" value="30" style="width:64px">
-        <button id="applySize" class="secondary">Apply Size</button>
-      </div>
-
-      <div class="card" style="margin-left:auto">
-        <strong id="status" role="status">Ready</strong>
-        <div>Visited: <span id="visited">0</span></div>
-        <div style="margin-left:10px">Moves: <span id="pathLen">0</span></div>
-      </div>
-    </div>
-
-    <div class="grid-wrap">
-      <div id="gridContainer" style="overflow:auto"></div>
-      <div class="meta">
-        <div>Click & drag to draw walls. Double-click toggles wall. Keyboard shortcuts below.</div>
-      </div>
-      <div class="note">
-        <strong>Notes:</strong> BFS finds shortest path on unweighted grids. DFS does not guarantee shortest path. A* uses heuristic (Manhattan) to guide search. Bidirectional A* searches from both ends and stops when no shorter route is possible.
-      </div>
-      <div class="note" style="margin-top:8px;">
-        <strong>Keyboard shortcuts:</strong>
-        <span>1:BFS 2:DFS 3:Dijkstra 4:A* 5:Bi-A* | R:Run | C:Clear paths | M:Random maze | +/-:Speed</span>
-      </div>
-    </div>
+<header><div class="row">
+  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5541df"/><path d="M9 24v-9h9v7h9V11" fill="none" stroke="white" stroke-width="2.5"/><circle cx="9" cy="24" r="3" fill="white"/><circle cx="27" cy="11" r="3" fill="#7af1cc"/></svg>
+  <h1>Pathfinding Lab</h1>
+  <button id="save" class="push">Save map</button>
+  <button id="load">Load map</button><input type="file" id="file" accept=".json" hidden>
+  <button id="theme" aria-label="Toggle dark mode" title="Toggle theme">☾</button>
+</div></header>
+<main>
+  <div class="row heading"><h2>Search playground</h2>
+    <div class="switch push"><button id="single" aria-pressed="true">Single</button><button id="compare" aria-pressed="false">Compare</button></div>
   </div>
-
-  <script src="app.js"></script>
+  <div class="panel row controls">
+    <select id="algorithm" aria-label="Algorithm"></select>
+    <select id="second" aria-label="Comparison algorithm" hidden></select>
+    <button id="run" class="primary">▶ Run</button><button id="step">Step</button>
+    <button id="stop" disabled>Stop</button><button id="clear">Clear path</button>
+    <label class="row push">Speed <input type="range" id="speed" min="1" max="100" value="40"><output id="rate">40/s</output></label>
+  </div>
+  <div class="workspace">
+    <aside class="panel">
+      <h3>Map editor</h3>
+      <label for="pattern">Layout</label>
+      <select id="pattern">
+        <option value="valley">River valley</option><option value="empty">Empty grid</option>
+        <option value="gates">Alternating gates</option><option value="caves">Carved maze</option>
+        <option value="random">Random walls</option>
+      </select>
+      <div class="row size"><label>Rows<input id="rows" type="number" min="8" max="40" value="20"></label>
+        <label>Columns<input id="cols" type="number" min="8" max="60" value="30"></label></div>
+      <div class="row"><button id="generate">Generate</button><button id="reset">Reset</button></div>
+      <hr>
+      <h3>Terrain <small>Cost</small></h3>
+      <div id="brushes"></div>
+      <p>Drag to paint. Move the start and finish by dragging their markers.</p>
+    </aside>
+    <section>
+      <div class="panel">
+        <div class="row"><h3 id="title">Search grid</h3><span id="status" role="status" class="push">Ready</span></div>
+        <div id="boards"></div>
+        <div class="row legend"><span><i class="start"></i>Start</span><span><i class="end"></i>Finish</span><span><i class="frontier"></i>Frontier</span><span><i class="visited"></i>Visited</span><span><i class="path"></i>Route</span></div>
+      </div>
+      <div id="guides"></div>
+    </section>
+  </div>
+  <details><summary>Keyboard shortcuts &amp; measurements</summary>
+    <p>1–5 select BFS, DFS, Dijkstra, A* or Bidirectional A*. R runs or pauses, N steps, Esc stops, C clears, M generates random walls and +/− adjust speed.</p>
+    <p>Visited counts expansions. Moves exclude the start. Cost adds terrain weights for each move. Time includes search and trace creation, excluding playback. Small runs may round to zero. Bars show visited cells relative to grid size.</p>
+  </details>
+</main>
+<script src="maps.js"></script>
+<script src="search.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
