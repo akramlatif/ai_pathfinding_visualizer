@@ -19,7 +19,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install linting tools
         run: npm install -g htmlhint
@@ -28,7 +28,13 @@ jobs:
         run: htmlhint index.html
 
       - name: Check JS syntax
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check maps.js
+          node --check search.js
+
+      - name: Check route costs and map handling
+        run: node tests/search.cjs
 
   deploy:
     name: Deploy to GitHub Pages
@@ -50,10 +56,15 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Collect application files
+        run: |
+          mkdir site
+          cp index.html styles.css app.js maps.js search.js site/
+
       - name: Upload static site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: 'site'
 
       - name: Deploy to GitHub Pages
         id: deployment
