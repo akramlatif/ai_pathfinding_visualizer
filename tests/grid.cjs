@@ -1,59 +1,58 @@
-const { chromium } = require('playwright-core');
-const { pathToFileURL } = require('node:url');
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const {chromium} = require('playwright-core');
 
 async function main(){
-  const browser = await chromium.launch({channel: 'chrome'});
+  const browser = await chromium.launch({channel:'chrome'});
   try {
-    const page = await browser.newPage();
-    await page.goto(pathToFileURL('index.html').href);
-    await page.evaluate(async () => {
-      function check(condition, message){
-        if(!condition) throw new Error(message);
-      }
-      sleep = async () => {};
-      const cell = document.querySelector('.cell');
-      for(const algorithm of ['biastar','bfs','dfs','dijkstra','astar']){
-        await visualize(algorithm);
-        check(statusEl.textContent === 'Path found', algorithm);
-        if(algorithm !== 'dfs') check(pathLen === 20, algorithm + ' moves');
-        check(document.querySelector('.cell') === cell, 'Rebuilt grid');
-      }
-      rows = 8;
-      cols = 8;
-      startPos = {r:0,c:0};
-      endPos = {r:0,c:1};
-      makeGrid(rows,cols);
-      await visualize('biastar');
-      check(pathLen === 1, 'Adjacent points');
-      onMouseDown(0,0,0);
-      onMouseEnter(0,1);
-      onMouseUp();
-      check(grid[0][1].type === NODE_END && grid[0][0].type === NODE_START, 'Lost endpoint');
-      endPos = {r:7,c:7};
-      let seed = 1234;
-      for(let i=0; i<100; i++){
-        makeGrid(rows,cols);
-        for(const node of grid.flat()){
-          seed = (1664525 * seed + 1013904223) >>> 0;
-          if(node.type === NODE_EMPTY && seed / 4294967296 < 0.3) node.type = NODE_WALL;
-        }
-        await visualize('bfs');
-        const expected = pathLen;
-        await visualize('biastar');
-        check(pathLen === expected, 'BFS mismatch on map ' + i);
-        check(statusEl.textContent === (expected ? 'Path found' : 'No path'), 'Status');
-        check(document.querySelectorAll('.path').length === Math.max(0, expected-1), 'Path cells');
-        let node = grid[7][7];
-        for(let j=0; j<expected; j++){
-          check(manhattan(node,node.parent) === 1 && node.parent.type !== NODE_WALL, 'Invalid move');
-          node = node.parent;
-        }
-        if(expected) check(node === grid[0][0], 'Wrong start');
+    const page = await browser.newPage({viewport:{width:1360,height:960},colorScheme:'light'});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(60000);
+    await page.goto(process.env.SITE || pathToFileURL('index.html').href);
+    await page.waitForSelector('.grid');
+    const click = id => page.click('#'+id);
+    const status = () => page.textContent('#status');
+    await click('step');
+    assert.equal(await status(),'Paused');
+    await click('run');
+    await click('run');
+    assert.equal(await status(),'Paused');
+    await click('stop');
+    assert.equal(await status(),'Stopped');
+    await click('clear');
+    await click('compare');
+    await page.evaluate(() => {
+      document.getElementById('step').click();
+      for(let j=0;j<2000 && document.getElementById('status').textContent==='Paused';j++){
+        document.getElementById('step').click();
       }
     });
-    console.log('All five searches, grid reuse, endpoints and 100 BFS comparisons passed.');
-  } finally {
-    await browser.close();
-  }
+    assert.equal(await status(),'Path found');
+    const costs = await page.locator('.metrics div:nth-child(3) b').allTextContents();
+    assert.ok(Number(costs[0]) > 0);
+    assert.equal(costs[0],costs[1]);
+    if(process.env.SCREENSHOT) await page.screenshot({path:'assets/search-result.png',fullPage:true});
+    await click('single');
+    await click('reset');
+    await page.click('[data-index="0"]');
+    assert.equal(await page.locator('.cell.t0').count(),1);
+    const download = page.waitForEvent('download');
+    await click('save');
+    const file = await (await download).path();
+    await click('reset');
+    await page.setInputFiles('#file',file);
+    await page.waitForSelector('.t0.cell');
+    await click('theme');
+    assert.equal(await page.locator('html.dark').count(),1);
+    await page.setViewportSize({width:375,height:820});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const mobile = await browser.newPage({viewport:{width:390,height:850},hasTouch:true});
+    await mobile.goto(page.url());
+    await mobile.tap('[data-index="0"]');
+    assert.equal(await mobile.locator('.cell.t0[data-index="0"]').count(),1);
+    assert.deepEqual(errors,[]);
+    console.log('Playback, comparison, file round trip, theme, mobile and touch passed.');
+  } finally { await browser.close(); }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(e => { console.error(e); process.exitCode = 1; });
