@@ -10,13 +10,25 @@ class PriorityQueue {
   _sinkDown(n){ const length=this.heap.length; const el=this.heap[n]; while(true){ const leftN=2*(n+1)-1; const rightN=leftN+1; let swap=null; if(leftN<length){ if(this.heap[leftN].priority<el.priority) swap=leftN } if(rightN<length){ if((swap===null && this.heap[rightN].priority<el.priority) || (swap!==null && this.heap[rightN].priority<this.heap[leftN].priority)) swap=rightN } if(swap===null) break; this.heap[n]=this.heap[swap]; this.heap[swap]=el; n=swap } }
 }
 
+// Bidirectional BFS uses a FIFO queue on each side. Depths enter in order.
+class LayerQueue {
+  items = [];
+  head = 0;
+  push(item, depth){ this.items.push({item, depth}); }
+  pop(){ return this.items[this.head++].item; }
+  minPriority(){ return this.items[this.head]?.depth ?? Infinity; }
+}
+
 function manhattan(a,b){ return Math.abs(a.r-b.r)+Math.abs(a.c-b.c); }
 // Opposite potentials cancel, so the two queue minima bound the cost
 // of any better route. Each step expands one side and yields for animation.
-function* bidirectionalSearch(start, end, getNeighbors){
-  const potential = node => (manhattan(node, end) - manhattan(node, start)) / 2;
+function* bidirectionalSearch(start, end, getNeighbors, algorithm){
+  const unitCost = algorithm === 'bibfs';
+  const potential = algorithm === 'biastar'
+    ? node => (manhattan(node, end) - manhattan(node, start)) / 2
+    : () => 0;
   function side(root, sign){
-    const queue = new PriorityQueue();
+    const queue = unitCost ? new LayerQueue() : new PriorityQueue();
     queue.push(root, sign * potential(root));
     return {queue, sign, distance: new Map([[root, 0]]), parent: new Map(), closed: new Set()};
   }
@@ -33,7 +45,8 @@ function* bidirectionalSearch(start, end, getNeighbors){
     for(const next of getNeighbors(node)){
       if(active.closed.has(next)) continue;
       // Reverse search pays the forward cost of entering the current cell.
-      const cost = active.distance.get(node) + (active === forward ? next.weight : node.weight);
+      const weight = active === forward ? next.weight : node.weight;
+      const cost = active.distance.get(node) + (unitCost ? 1 : weight);
       if(cost >= (active.distance.get(next) ?? Infinity)) continue;
       active.distance.set(next, cost);
       active.parent.set(next, node);
@@ -74,43 +87,53 @@ function search(map, algorithm){
   }
   const source = nodes[start], goal = nodes[end];
   const steps = [];
-  if(algorithm === 'biastar'){
-    for(const {node, frontier} of bidirectionalSearch(source, goal, neighbors)){
+  if(['biastar','bibfs','bidijkstra'].includes(algorithm)){
+    for(const {node, frontier} of bidirectionalSearch(source, goal, neighbors, algorithm)){
       steps.push([node.i, frontier.map(n => n.i)]);
     }
   } else {
-    const weighted = algorithm === 'astar' || algorithm === 'dijkstra';
+    const priority = {
+      dijkstra: cost => cost,
+      astar: (cost, node) => cost + manhattan(node, goal),
+      wastar: (cost, node) => cost + 2 * manhattan(node, goal),
+      greedy: (_, node) => manhattan(node, goal),
+      minimax: peak => peak
+    }[algorithm];
+    const relax = priority && algorithm !== 'greedy';
     const queue = new PriorityQueue();
     const list = [source];
     let head = 0;
     queue.push(source, 0);
     const closed = new Set();
     const costs = new Map([[source, 0]]);
-    while(weighted ? !queue.isEmpty() : head < list.length){
-      const node = weighted ? queue.pop() : algorithm === 'dfs' ? list.pop() : list[head++];
+    while(priority ? !queue.isEmpty() : head < list.length){
+      const node = priority ? queue.pop() : algorithm === 'dfs' ? list.pop() : list[head++];
       if(closed.has(node)) continue;
       closed.add(node);
       const frontier = [];
       steps.push([node.i, frontier]);
       if(node === goal) break;
       for(const next of neighbors(node)){
-        const cost = costs.get(node) + next.weight;
-        if(closed.has(next) || (costs.has(next) && (!weighted || cost >= costs.get(next)))) continue;
+        const cost = algorithm === 'minimax'
+          ? Math.max(costs.get(node), next.weight)
+          : costs.get(node) + next.weight;
+        if(closed.has(next) || (costs.has(next) && (!relax || cost >= costs.get(next)))) continue;
         costs.set(next, cost);
         next.parent = node;
         frontier.push(next.i);
-        if(weighted) queue.push(next, cost + (algorithm === 'astar' ? manhattan(next, goal) : 0));
+        if(priority) queue.push(next, priority(cost, next));
         else list.push(next);
       }
     }
   }
   const path = [];
-  let cost = 0;
+  let cost = 0, peak = 0;
   for(let node = goal; node.parent; node = node.parent){
     path.push(node.i);
     cost += node.weight;
+    peak = Math.max(peak, node.weight);
   }
-  return {steps, path: path.reverse(), cost, ms: performance.now() - started};
+  return {steps, path: path.reverse(), cost, peak, ms: performance.now() - started};
 }
 
 if(typeof module !== 'undefined') module.exports = {search};
