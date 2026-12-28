@@ -1,0 +1,9 @@
+.github/
+.vscode/
+tests/
+assets/
+screenshots/
+*.md
+*.png
+.env*
+
