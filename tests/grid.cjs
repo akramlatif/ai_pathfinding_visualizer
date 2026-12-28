@@ -33,6 +33,22 @@ async function main(){
     assert.ok(Number(costs[0]) > 0);
     assert.equal(costs[0],costs[1]);
     if(process.env.SCREENSHOT) await page.screenshot({path:'assets/search-result.png',fullPage:true});
+    const additions = ['greedy','wastar','bibfs','bidijkstra','minimax'];
+    for(const [index, name] of additions.entries()){
+      await page.keyboard.press(String((index+6)%10));
+      assert.equal(await page.inputValue('#algorithm'),name);
+      await page.selectOption('#second',additions[(index+1)%5]);
+      await click('step');
+      assert.equal(await status(),'Paused');
+    }
+    await page.selectOption('#second','greedy');
+    await page.evaluate(() => {
+      for(let j=0;j<1000 && document.getElementById('status').textContent !== 'Path found';j++){
+        document.getElementById('step').click();
+      }
+    });
+    assert.deepEqual(await page.locator('.metrics div:nth-child(4) b').allTextContents(),['1','8']);
+    if(process.env.SCREENSHOT) await page.screenshot({path:'assets/terrain-comparison.png',fullPage:true});
     await click('single');
     await click('reset');
     await page.click('[data-index="0"]');

@@ -55,7 +55,7 @@ i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:m
 .end{background:#ec4963}
 .legend{justify-content:center;gap:16px;margin-top:16px}
 .legend i{margin-right:6px}
-.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin:8px 0 12px;gap:5px}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);margin:8px 0 12px;gap:5px}
 .metrics b{display:block;color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
 progress{display:block;width:100%;height:7px;margin-top:9px;accent-color:var(--brand)}
 #guides h3{color:var(--brand);margin-bottom:6px}

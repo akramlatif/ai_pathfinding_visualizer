@@ -5,7 +5,12 @@ const algorithms = {
   dfs: ['DFS', 'Follows one branch deeply before backtracking. It can find a route quickly but may take long detours.'],
   dijkstra: ['Dijkstra', 'Expands the cheapest known route first. Finds the lowest total cost without estimating the distance left.'],
   astar: ['A*', 'Adds Manhattan distance to the cost so far. This steers the search toward the finish while preserving the cheapest route.'],
-  biastar: ['Bidirectional A*', 'Searches from both markers using balanced distance estimates. Stops once no cheaper connection is possible.']
+  biastar: ['Bidirectional A*', 'Searches from both markers using balanced distance estimates. Stops once no cheaper connection is possible.'],
+  greedy: ['Greedy Best-First', 'Chooses the frontier cell closest to the finish by Manhattan distance. Ignores terrain cost and can take expensive shortcuts.'],
+  wastar: ['Weighted A*', 'Adds twice the Manhattan distance to the cost so far. This stronger pull toward the finish can reduce exploration but may miss a cheaper route.'],
+  bibfs: ['Bidirectional BFS', 'Explores layers from both markers. Finds the fewest moves regardless of terrain cost.'],
+  bidijkstra: ['Bidirectional Dijkstra', 'Searches from both ends in order of travel cost. Finds the cheapest route without a distance estimate.'],
+  minimax: ['Minimax', 'Minimizes the highest cost of any single step. Compare Peak with Cost to see how avoiding difficult terrain can mean a longer route.']
 };
 for(const id of ['algorithm', 'second']){
   for(const [value, [label]] of Object.entries(algorithms)) $(id).add(new Option(label, value));
@@ -40,7 +45,7 @@ function makeBoard(algo){
   const [name, explanation] = algorithms[algo];
   const root = document.createElement('div');
   root.innerHTML = '<strong>'+name+'</strong><div class="metrics">'+
-    ['Visited','Moves','Cost','Time (ms)'].map(label => '<div>'+label+'<b>—</b></div>').join('')+
+    ['Visited','Moves','Cost','Peak','Time (ms)'].map(label => '<div>'+label+'<b>—</b></div>').join('')+
     '</div><div class="scroll"><div class="grid"></div></div><progress aria-label="'+name+' expansions"></progress>';
   const grid = root.querySelector('.grid');
   const bar = root.querySelector('progress');
@@ -107,6 +112,8 @@ function advance(board){
     board.runningCost += map.terrain[i];
     board.metrics[1].textContent = at - steps.length + 1;
     board.metrics[2].textContent = board.runningCost;
+    board.peak = Math.max(board.peak, map.terrain[i]);
+    board.metrics[3].textContent = board.peak;
   }
   return board.cursor >= steps.length + path.length;
 }
@@ -138,7 +145,8 @@ function play(step = false){
     for(const board of boards){
       board.trace = search(map, board.algo);
       board.runningCost = 0;
-      board.metrics[3].textContent = board.trace.ms.toFixed(2);
+      board.peak = 0;
+      board.metrics[4].textContent = board.trace.ms.toFixed(2);
     }
   }
   setState(step ? 'paused' : 'playing', step ? 'Paused' : 'Searching');
@@ -219,8 +227,8 @@ $('reset').onclick = () => {
 document.addEventListener('keydown', e => {
   if(e.target.matches('input,select') || e.ctrlKey || e.metaKey || e.altKey) return;
   const key = e.key.toLowerCase();
-  if(/^[1-5]$/.test(key)){
-    $('algorithm').selectedIndex = Number(key)-1;
+  if(/^[0-9]$/.test(key)){
+    $('algorithm').selectedIndex = (Number(key)+9)%10;
     resetView();
   } else if(key === 'r') play();
   else if(key === 'n') play(true);
