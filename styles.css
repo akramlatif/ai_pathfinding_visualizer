@@ -29,3 +29,5 @@ button:disabled{opacity:0.6;cursor:not-allowed}
 .note{margin-top:10px;color:var(--muted);font-size:13px}
 
 @media (max-width:720px){.cell{width:16px;height:16px}}
+.card{flex-wrap:wrap;max-width:100%}
+#status{color:var(--accent)}

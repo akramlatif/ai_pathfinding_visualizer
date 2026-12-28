@@ -35,14 +35,15 @@
 
       <div class="card">
         <label>Grid</label>
-        <input id="rows" type="number" min="8" max="40" value="20" style="width:64px">
-        <input id="cols" type="number" min="8" max="60" value="30" style="width:64px">
+        <input aria-label="Rows" id="rows" type="number" min="8" max="40" value="20" style="width:64px">
+        <input aria-label="Columns" id="cols" type="number" min="8" max="60" value="30" style="width:64px">
         <button id="applySize" class="secondary">Apply Size</button>
       </div>
 
       <div class="card" style="margin-left:auto">
+        <strong id="status" role="status">Ready</strong>
         <div>Visited: <span id="visited">0</span></div>
-        <div style="margin-left:10px">Path length: <span id="pathLen">0</span></div>
+        <div style="margin-left:10px">Moves: <span id="pathLen">0</span></div>
       </div>
     </div>
 
@@ -52,7 +53,7 @@
         <div>Click & drag to draw walls. Double-click toggles wall. Keyboard shortcuts below.</div>
       </div>
       <div class="note">
-        <strong>Notes:</strong> BFS finds shortest path on unweighted grids. DFS does not guarantee shortest path. A* uses heuristic (Manhattan) to guide search. Bidirectional A* runs two A* searches and meets in middle for faster results on many maps.
+        <strong>Notes:</strong> BFS finds shortest path on unweighted grids. DFS does not guarantee shortest path. A* uses heuristic (Manhattan) to guide search. Bidirectional A* searches from both ends and stops when no shorter route is possible.
       </div>
       <div class="note" style="margin-top:8px;">
         <strong>Keyboard shortcuts:</strong>
