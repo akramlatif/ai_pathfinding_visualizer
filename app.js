@@ -241,3 +241,17 @@ $('file').onchange = async () => {
     $('file').value = '';
   }
 };
+
+function setTheme(dark){
+  document.documentElement.classList.toggle('dark', dark);
+  $('theme').setAttribute('aria-pressed', dark);
+  $('theme').textContent = dark ? '☀' : '☾';
+}
+let theme;
+try { theme = localStorage.getItem('theme'); } catch {}
+setTheme(theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+$('theme').onclick = () => {
+  const dark = !document.documentElement.classList.contains('dark');
+  setTheme(dark);
+  try { localStorage.setItem('theme',dark ? 'dark' : 'light'); } catch {}
+};
