@@ -1,49 +1,54 @@
-# AI Pathfinding Visualizer (Plain HTML / CSS / JS)
+# Pathfinding Lab
 
-This project is a single-page web application that visualizes pathfinding algorithms on a grid.
+[Launch the visualizer](https://ai-pathfinding-visualizer-seven.vercel.app/) · [GitHub Pages](https://akramlatif.github.io/ai_pathfinding_visualizer/)
 
-## Features
-- Algorithms: BFS, DFS, Dijkstra, A*, **Bidirectional A*** (added)
-- Click & drag to place walls. Double-click toggles wall.
-- Drag start/end points by clicking and dragging them.
-- Random maze generator.
-- Speed control and grid size control.
-- Keyboard shortcuts:
-  - `1` BFS, `2` DFS, `3` Dijkstra, `4` A*, `5` Bi-A*
-  - `R` Run, `C` Clear paths, `M` Random maze
-  - `+` / `-` change speed
+Explore BFS, DFS, Dijkstra, A* and Bidirectional A* on the same editable grid. Open `index.html` directly for offline use. The app runs entirely in your browser.
 
-## Files
-- `index.html` — HTML file (UI skeleton)
-- `styles.css` — CSS styles
-- `app.js` — JavaScript (grid, algorithms, visualization)
-- `README.md` — this file
-- `FINAL_REPORT.md` — final report for submission
+![A* and Dijkstra on the same river valley](assets/search-result.png)
 
-## How to run
-1. Download the files and unzip (if zipped).
-2. Open `index.html` in your browser (Chrome / Edge / Firefox).
-3. Use the controls to set up grid, algorithm and press Run.
+## Try a comparison
 
-No build steps or server required.
+1. Keep the default 20 × 30 River valley and select **Compare**.
+2. Press **Run** to watch A* and Dijkstra side by side. **Pause** and **Step** advance the two searches at the same pace. **Stop** keeps the current frame visible. **Clear path** keeps your terrain.
+3. Both routes cost 32 on this map. A* expands 160 cells and Dijkstra expands 451. Switch one algorithm to BFS to see how minimizing moves differs from minimizing terrain cost.
 
-## Screenshots
+## Edit a map
 
-### Initial Grid View
-![Initial Grid View](screenshots/home.png)
+Choose a layout, set rows (8–40) and columns (8–60), then select **Generate**. Random walls can block the finish. **Reset** creates an empty map at the current size. Paint with a mouse or touch. Drag either marker to reposition it. Moving a marker onto terrain clears that cell.
 
-### Running Pathfinding (Bidirectional A*)
-![Running Pathfinding](screenshots/run.png)
+| Terrain | Cost to enter |
+| --- | ---: |
+| Plain | 1 |
+| Grass | 2 |
+| Sand | 4 |
+| Water | 8 |
+| Wall | Impassable |
 
-### Demo Video
-<video controls width="100%" preload="metadata">
-  <source src="screenshots/Demo.mp4" type="video/mp4">
-  Your browser does not support the video tag.
-</video>
+**Save map** downloads a JSON file with dimensions, endpoints and terrain. **Load map** validates the file before replacing the grid. No uploads are required.
 
-If the video does not appear on GitHub, use this direct link: [Demo.mp4](screenshots/Demo.mp4)
+## Read the dashboard
 
-## Notes & Improvements
-- Bidirectional A* implementation included is a basic version suitable for grid maps. For production-grade usage, consider optimizing with better heuristics, tie-breaking, and faster data structures.
-- You can add weighted cells by modifying `node.weight` directly in the grid (not included in UI yet).
-- Performance: large grids with slow devices may be slower; consider using requestAnimationFrame batching for high-performance animations.
+Visited counts search expansions. Moves count four-direction steps. Cost excludes the starting cell. Purple bars show expansions relative to grid size. Green bars compare final costs relative to the more expensive route. Times include trace generation and exclude animation. Short searches can round to zero, and timing varies by device.
+
+| Shortcut | Action |
+| --- | --- |
+| 1–5 | BFS, DFS, Dijkstra, A*, Bidirectional A* |
+| R / N / Esc | Run or pause / Step / Stop |
+| C / M | Clear path / Random walls |
+| + / − | Faster / Slower |
+
+## Development
+
+The static site uses `index.html`, `styles.css`, `maps.js`, `search.js` and `app.js`. There is no build step. With Node.js installed, run the algorithm suite. The browser suite also requires Google Chrome and Playwright Core.
+
+```sh
+node tests/search.cjs
+npm install --no-save --package-lock=false playwright-core
+node tests/grid.cjs
+```
+
+GitHub Actions checks HTML, JavaScript syntax and search correctness before publishing the app files to Pages. Vercel tracks the main branch.
+
+## Original course materials
+
+[Report](FINAL_REPORT.md) · [Original grid](screenshots/home.png) · [Original run](screenshots/run.png) · [Demo video](screenshots/Demo.mp4)
