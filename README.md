@@ -2,7 +2,7 @@
 
 [Launch the visualizer](https://ai-pathfinding-visualizer-seven.vercel.app/) · [GitHub Pages](https://akramlatif.github.io/ai_pathfinding_visualizer/)
 
-Explore BFS, DFS, Dijkstra, A* and Bidirectional A* on the same editable grid. Open `index.html` directly for offline use. The app runs entirely in your browser.
+Explore ten search algorithms on the same editable grid. Open `index.html` directly for offline use. The app runs entirely in your browser.
 
 ![A* and Dijkstra on the same river valley](assets/search-result.png)
 
@@ -11,6 +11,17 @@ Explore BFS, DFS, Dijkstra, A* and Bidirectional A* on the same editable grid. O
 1. Keep the default 20 × 30 River valley and select **Compare**.
 2. Press **Run** to watch A* and Dijkstra side by side. **Pause** and **Step** advance the two searches at the same pace. **Stop** keeps the current frame visible. **Clear path** keeps your terrain.
 3. Both routes cost 32 on this map. A* expands 160 cells and Dijkstra expands 451. Switch one algorithm to BFS to see how minimizing moves differs from minimizing terrain cost.
+
+## Compare different goals
+
+On River valley, compare **Minimax** (54 moves, peak 1) and **Greedy Best-First** (32 moves, peak 8). Minimax avoids every costly tile, even if that means a longer route. Greedy chooses whichever frontier cell is closest to the goal by Manhattan distance.
+
+![Minimax and Greedy Best-First on River valley](assets/terrain-comparison.png)
+
+- **Fewest moves** — BFS and Bidirectional BFS treat every step equally.
+- **Lowest total cost** — Dijkstra, A*, Bidirectional Dijkstra and Bidirectional A* account for terrain.
+- **Lowest peak** — Minimax minimizes the highest single terrain cost. Ties can have different lengths and total costs.
+- **Exploration strategies** — DFS follows one branch deeply. Greedy Best-First ignores accumulated cost. Weighted A* adds twice the remaining Manhattan distance to accumulated cost. These three can return suboptimal routes.
 
 ## Edit a map
 
@@ -33,6 +44,7 @@ Visited counts search expansions. Moves count four-direction steps. Cost exclude
 | Shortcut | Action |
 | --- | --- |
 | 1–5 | BFS, DFS, Dijkstra, A*, Bidirectional A* |
+| 6–9, 0 | Greedy Best-First, Weighted A*, Bidirectional BFS, Bidirectional Dijkstra, Minimax |
 | R / N / Esc | Run or pause / Step / Stop |
 | C / M | Clear path / Random walls |
 | + / − | Faster / Slower |
