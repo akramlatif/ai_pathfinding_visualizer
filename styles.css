@@ -82,3 +82,11 @@ h2{font-size:19px}
 .grid{min-width:var(--min)}
 .scroll{overflow:auto}
 }
+
+.cost-bar{font-size:12px;color:var(--muted);margin-top:7px}
+.cost-bar progress{margin-top:3px;accent-color:#008c72}
+.scroll{overflow:auto}
+@media(pointer:coarse){
+  .grid{min-width:0}
+  .cell::before{font-size:8px!important}
+}

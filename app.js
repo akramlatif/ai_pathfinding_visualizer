@@ -91,6 +91,7 @@ function resetView(){
 
 function advance(board){
   const {steps, path} = board.trace;
+  if(board.cursor >= steps.length + path.length) return true;
   const at = board.cursor++;
   if(at < steps.length){
     const [node, frontier] = steps[at];
@@ -112,6 +113,20 @@ function advance(board){
 
 function tick(){
   const done = boards.map(advance).every(Boolean);
+  if(done && comparing && boards[0].trace.path.length){
+    const maxCost = Math.max(...boards.map(b => b.trace.cost));
+    for(const board of boards){
+      const chart = document.createElement('div');
+      chart.className = 'cost-bar';
+      chart.textContent = 'Route cost · '+board.trace.cost;
+      const bar = document.createElement('progress');
+      bar.setAttribute('aria-label','Relative route cost');
+      bar.max = maxCost;
+      bar.value = board.trace.cost;
+      chart.append(bar);
+      board.bar.after(chart);
+    }
+  }
   if(done) setState('done', boards[0].trace.path.length ? 'Path found' : 'No path');
   else if(state === 'playing') timer = setTimeout(tick, 1000 / Number($('speed').value));
 }
@@ -162,6 +177,7 @@ function bindEditor(grid){
         board.cells.forEach((_, j) => paintCell(board,j));
         board.metrics.forEach(item => item.textContent = '—');
         board.bar.value = 0;
+        board.bar.parentElement.querySelector('.cost-bar')?.remove();
       }
       setState('ready','Ready');
     }
