@@ -114,4 +114,3 @@ function search(map, algorithm){
 }
 
 if(typeof module !== 'undefined') module.exports = {search};
-

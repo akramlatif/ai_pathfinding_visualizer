@@ -66,4 +66,3 @@ function generateMap(rows, cols, pattern){
 }
 
 if(typeof module !== 'undefined') module.exports = {blankMap, parseMap, generateMap};
-
