@@ -219,3 +219,25 @@ document.addEventListener('keydown', e => {
 
 resetView();
 
+
+$('save').onclick = () => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(map)], {type:'application/json'}));
+  link.download = 'pathfinding-map.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+$('load').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if(!file) return;
+  try {
+    if(file.size > 100000) throw new Error('Map too large');
+    map = parseMap(await file.text());
+    resetView();
+  } catch {
+    alert('Choose a valid Pathfinding Lab JSON map under 100 KB. Your current grid is unchanged.');
+  } finally {
+    $('file').value = '';
+  }
+};
